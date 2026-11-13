@@ -3,13 +3,15 @@ import Image from "next/image";
 
 import {
   createCommunityGroupAction,
-  createCommunityPostAction,
   createCommentAction,
+  voteFeedPollAction,
   createCommunityTopicAction,
   updateCommunityGroupAction,
   updateCommunityGroupSortOrderAction,
   updateCommunityTopicSortOrderAction,
 } from "@/app/actions";
+import { FeedComposer, FeedPollEditor } from "@/app/dashboard/FeedComposer";
+import { WordNewMusicTracklist } from "@/app/media/audio/WordNewMusicTracklist";
 import { requireAdmin } from "@/lib/auth";
 import {
   DEFAULT_PROFILE_COVER_URL,
@@ -18,7 +20,9 @@ import {
   getCommunityFeed,
   getGlobalProfileCoverUrl,
   getMediaLibrary,
+  getMusicSidebarHeading,
 } from "@/lib/data";
+import type { WordPressMusicTrack } from "@/lib/wordpress";
 import { resolveAvatarUrl } from "@/lib/avatar";
 import { normalizeOptionalUrl } from "@/lib/avatar";
 
@@ -36,11 +40,12 @@ export default async function AdminPage({
     ? resolvedSearchParams.tab
     : "home") as AdminTab;
 
-  const [feed, media, globalCoverUrl, groups] = await Promise.all([
-    getCommunityFeed(),
+  const [feed, media, globalCoverUrl, groups, musicSidebarHeading] = await Promise.all([
+    getCommunityFeed(user.id),
     activeTab === "home" ? getMediaLibrary({ limit: 12 }) : Promise.resolve([]),
     getGlobalProfileCoverUrl(),
     activeTab === "community" ? getCommunityGroups() : Promise.resolve([]),
+    getMusicSidebarHeading(),
   ]);
   const firstGroup = groups[0] ?? null;
   const firstGroupTopics =
@@ -48,7 +53,28 @@ export default async function AdminPage({
       ? await getCommunityTopicsByGroupSlug(firstGroup.slug)
       : { topics: [] };
 
-  const latestMedia = media.slice(0, 4);
+  const latestTracks: WordPressMusicTrack[] = media
+    .filter((item) => item.mediaType === "audio")
+    .slice(0, 6)
+    .map((item, index) => ({
+      id: index + 1,
+      title: item.title,
+      artist: item.featuredArtists || "Franke'",
+      genre: "",
+      description: null,
+      duration: `${Math.floor(item.previewSeconds / 60)}:${String(item.previewSeconds % 60).padStart(2, "0")}`,
+      preview_seconds: item.previewSeconds,
+      preview_start_seconds: item.previewStartSeconds ?? 0,
+      preview_end_seconds: item.previewEndSeconds ?? null,
+      cover_image_url: item.posterImageUrl ?? "",
+      stream_url: item.rawPlaybackUrl ?? item.playbackUrl ?? "",
+      price: null,
+      currency: "GBP",
+      checkout_url: item.sourceProductUrl ?? `/media/watch/${item.id}`,
+      product_url: item.sourceProductUrl ?? `/media/watch/${item.id}`,
+      is_featured: item.isFeatured,
+      community_playback_mode: item.communityPlaybackMode ?? "preview",
+    }));
   const latestEvents = feed.slice(0, 5);
   const profileCoverUrl =
     normalizeOptionalUrl(globalCoverUrl) ??
@@ -155,11 +181,7 @@ export default async function AdminPage({
             <div className="mt-8 grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
               <div className="space-y-5">
                 <h3 className="text-xl font-bold text-stone-900">Latest events</h3>
-                <form action={createCommunityPostAction} className="rounded-2xl border border-[#ffd1e9] bg-[#fff8fc] p-4">
-                  <label className="block text-sm font-black text-stone-900" htmlFor="admin-feed-post">Post an artist update</label>
-                  <textarea id="admin-feed-post" name="body" required maxLength={5000} rows={3} placeholder="Share an update with the community..." className="mt-3 w-full rounded-xl border border-stone-200 bg-white p-3 text-sm" />
-                  <button className="mt-3 rounded-full bg-[#F839A9] px-5 py-2.5 text-sm font-black text-white">Publish update</button>
-                </form>
+                <FeedComposer />
                 {latestEvents.map((post) => (
                   <article key={post.id} className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
                     <div className="flex items-center justify-between gap-3">
@@ -167,6 +189,28 @@ export default async function AdminPage({
                       <p className="text-xs text-stone-500">{new Date(post.createdAt).toLocaleString()}</p>
                     </div>
                     <p className="mt-2 text-md text-stone-700">{post.body}</p>
+                    {post.imageUrl ? <img src={post.imageUrl} alt="Artist post attachment" loading="lazy" className="mt-3 max-h-96 w-full rounded-xl object-contain" /> : null}
+                    {post.type === "poll" && post.pollOptions.length > 0 ? (
+                      <div className="mt-3 space-y-2">
+                        {post.pollOptions.map((option) => {
+                          const hasVoted = post.pollOptions.some((choice) => choice.selectedByCurrentUser);
+                          const percent = post.pollTotalVotes ? Math.round(option.voteCount * 100 / post.pollTotalVotes) : 0;
+                          return hasVoted ? (
+                            <div key={option.id} className="flex items-center justify-between rounded-xl bg-[#fff0f7] px-3 py-2 text-sm">
+                              <span>{option.text}</span><strong>{percent}%</strong>
+                            </div>
+                          ) : (
+                            <form key={option.id} action={voteFeedPollAction}>
+                              <input type="hidden" name="postId" value={post.id} />
+                              <input type="hidden" name="optionId" value={option.id} />
+                              <button className="w-full rounded-xl border border-stone-200 px-3 py-2 text-left text-sm hover:border-[#F839A9]">{option.text}</button>
+                            </form>
+                          );
+                        })}
+                        <p className="text-xs text-stone-500">{post.pollTotalVotes} {post.pollTotalVotes === 1 ? "vote" : "votes"}</p>
+                        <FeedPollEditor postId={post.id} />
+                      </div>
+                    ) : null}
                     <div className="mt-4 space-y-2 border-t border-[#ffe0ef] pt-3">
                       {post.comments.map((comment) => (
                         <div key={comment.id} className="text-sm text-stone-700">
@@ -209,17 +253,13 @@ export default async function AdminPage({
                   </form>
                 </article>
 
-                <h3 className="text-xl font-bold text-stone-900">Latest media</h3>
-                {latestMedia.map((item) => (
-                  <article key={item.id} className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-                    <p className="text-xs uppercase tracking-[0.2em] text-stone-500">{item.mediaType}</p>
-                    <h4 className="mt-1 text-lg font-semibold text-stone-900">{item.title}</h4>
-                    <p className="mt-2 text-md text-stone-600">{item.description ?? "New release"}</p>
-                    <Link href={`/media/watch/${item.id}`} className="mt-3 inline-flex rounded-full bg-[#F839A9] px-4 py-2 text-xs font-semibold text-white">
-                      Play in fullscreen
-                    </Link>
-                  </article>
-                ))}
+                <WordNewMusicTracklist
+                  tracks={latestTracks}
+                  hasPaidCommunityAccess={Boolean(user.activePlanCode)}
+                  forceFullPlayback
+                  hidePurchaseAction
+                  title={musicSidebarHeading}
+                />
               </div>
             </div>
           )}

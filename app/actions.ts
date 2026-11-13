@@ -230,6 +230,27 @@ async function saveUploadedPosterFile(
   return `/uploads/posters/${filename}`;
 }
 
+async function saveUploadedFeedImage(file: FormDataEntryValue | null) {
+  if (!(file instanceof File) || file.size <= 0) return null;
+  const extensions: Record<string, string> = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "image/avif": "avif",
+  };
+  const extension = extensions[file.type.toLowerCase()];
+  if (!extension || file.size > 20 * 1024 * 1024) return null;
+
+  const uploadsDir = path.join(process.cwd(), "public", "uploads", "feed");
+  await mkdir(uploadsDir, { recursive: true });
+  const filename = `${randomUUID()}-${Date.now()}.${extension}`;
+  const destination = path.join(uploadsDir, filename);
+  const inputStream = Readable.fromWeb(file.stream() as unknown as NodeReadableStream<Uint8Array>);
+  await pipeline(inputStream, createWriteStream(destination));
+  return `/uploads/feed/${filename}`;
+}
+
 async function saveUploadedProfileImage(
   ownerId: string,
   kind: "avatar" | "cover",
@@ -1391,6 +1412,168 @@ export async function createCommunityPostAction(formData: FormData) {
   revalidatePath("/dashboard");
   revalidatePath("/admin");
   await setToast("Post published.");
+}
+
+export async function createArtistFeedPostAction(formData: FormData) {
+  const user = await requireAdmin();
+  const sql = requireDatabase();
+  const kind = String(formData.get("kind") ?? "text");
+  const body = String(formData.get("body") ?? "").trim();
+  const pollQuestion = String(formData.get("pollQuestion") ?? "").trim();
+
+  if (!["text", "poll", "image"].includes(kind)) {
+    await setToast("Choose a valid post type.", "error");
+    return;
+  }
+
+  try {
+  if (kind === "poll") {
+    const options = formData.getAll("pollOption")
+      .map((value) => String(value).trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    const uniqueOptions = [...new Set(options)];
+    if (!pollQuestion || uniqueOptions.length < 2 || uniqueOptions.some((option) => option.length > 160)) {
+      await setToast("A poll needs a question and at least two options (160 characters max each).", "error");
+      return;
+    }
+
+    const [post] = await sql<{ id: string }[]>`
+      insert into feed_posts (author_id, post_type, body)
+      values (${user.id}, 'poll', ${pollQuestion})
+      returning id::text
+    `;
+    for (const [sortOrder, option] of uniqueOptions.entries()) {
+      await sql`
+        insert into feed_poll_options (post_id, option_text, sort_order)
+        values (${post.id}, ${option}, ${sortOrder})
+      `;
+    }
+  } else if (kind === "image") {
+    const imageUrl = await saveUploadedFeedImage(formData.get("imageFile"));
+    if (!imageUrl) {
+      await setToast("Choose a supported image up to 20 MB (JPG, PNG, WebP, GIF, or AVIF).", "error");
+      return;
+    }
+    await sql`
+      insert into feed_posts (author_id, post_type, body, image_url)
+      values (${user.id}, 'image', ${body || null}, ${imageUrl})
+    `;
+  } else {
+    if (!body) {
+      await setToast("Write something before posting.", "error");
+      return;
+    }
+    await sql`
+      insert into feed_posts (author_id, post_type, body)
+      values (${user.id}, 'text', ${body})
+    `;
+  }
+  } catch (error) {
+    console.error("createArtistFeedPostAction failed", error);
+    await setToast(
+      kind === "text" ? "Could not publish the post." : "Apply database migration 011 before publishing polls or image posts.",
+      "error"
+    );
+    return;
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/admin");
+  await setToast(kind === "poll" ? "Poll published." : kind === "image" ? "Image post published." : "Post published.");
+}
+
+export async function addFeedPollOptionsAction(formData: FormData) {
+  const user = await requireAdmin();
+  const sql = requireDatabase();
+  const postId = String(formData.get("postId") ?? "").trim();
+  const options = [...new Set(formData.getAll("pollOption").map((value) => String(value).trim()).filter(Boolean))];
+
+  if (!postId || options.length === 0 || options.some((option) => option.length > 160)) {
+    await setToast("Add at least one poll option (160 characters max).", "error");
+    return;
+  }
+
+  try {
+    const [poll] = await sql<{ option_count: number }[]>`
+      select count(poll_choice.id)::int as option_count
+      from feed_posts post
+      left join feed_poll_options poll_choice on poll_choice.post_id = post.id
+      where post.id = ${postId} and post.post_type = 'poll' and post.author_id = ${user.id}
+      group by post.id
+    `;
+    if (!poll) {
+      await setToast("That poll could not be found or you do not have permission to edit it.", "error");
+      return;
+    }
+    if (poll.option_count + options.length > 12) {
+      await setToast("A poll can have up to 12 options.", "error");
+      return;
+    }
+
+    const existing = await sql<{ option_text: string }[]>`
+      select option_text from feed_poll_options where post_id = ${postId}
+    `;
+    const existingLabels = new Set(existing.map((row) => row.option_text.trim().toLocaleLowerCase()));
+    const newOptions = options.filter((option) => !existingLabels.has(option.toLocaleLowerCase()));
+    if (!newOptions.length) {
+      await setToast("Those options already exist on this poll.", "info");
+      return;
+    }
+
+    for (const option of newOptions) {
+      await sql`
+        insert into feed_poll_options (post_id, option_text, sort_order)
+        select ${postId}, ${option}, coalesce(max(sort_order), -1) + 1
+        from feed_poll_options where post_id = ${postId}
+      `;
+    }
+  } catch (error) {
+    console.error("addFeedPollOptionsAction failed", error);
+    await setToast("Could not update this poll. Confirm database migration 011 is applied.", "error");
+    return;
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/admin");
+  await setToast("Poll options added.");
+}
+
+export async function voteFeedPollAction(formData: FormData) {
+  const user = await requireUser();
+  const sql = requireDatabase();
+  const postId = String(formData.get("postId") ?? "").trim();
+  const optionId = String(formData.get("optionId") ?? "").trim();
+
+  if (!postId || !optionId) {
+    await setToast("Choose a poll option first.", "error");
+    return;
+  }
+
+  let result: { option_id: string }[];
+  try {
+    result = await sql<{ option_id: string }[]>`
+    insert into feed_poll_votes (post_id, user_id, option_id)
+    select poll_option.post_id, ${user.id}, poll_option.id
+    from feed_poll_options poll_option
+    join feed_posts post on post.id = poll_option.post_id and post.post_type = 'poll'
+    where poll_option.post_id = ${postId} and poll_option.id = ${optionId}
+    on conflict (post_id, user_id) do nothing
+    returning option_id::text
+    `;
+  } catch (error) {
+    console.error("voteFeedPollAction failed", error);
+    await setToast("Poll voting is unavailable until database migration 011 is applied.", "error");
+    return;
+  }
+
+  if (!result.length) {
+    await setToast("You have already voted in this poll, or that option is no longer available.", "info");
+    return;
+  }
+
+  revalidatePath("/dashboard");
+  await setToast("Your vote has been counted.");
 }
 
 export async function createCommentAction(formData: FormData) {

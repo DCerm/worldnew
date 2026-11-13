@@ -59,7 +59,9 @@ CREATE TYPE media_status AS ENUM (
 CREATE TYPE feed_post_type AS ENUM (
   'text',
   'media_announcement',
-  'system'
+  'system',
+  'poll',
+  'image'
 );
 
 CREATE TYPE reaction_target_type AS ENUM (
@@ -279,10 +281,29 @@ CREATE TABLE feed_posts (
   post_type feed_post_type NOT NULL DEFAULT 'text',
   body TEXT,
   media_item_id UUID REFERENCES media_items(id) ON DELETE SET NULL,
+  image_url TEXT,
   group_id UUID,
   is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE feed_poll_options (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  post_id UUID NOT NULL REFERENCES feed_posts(id) ON DELETE CASCADE,
+  option_text TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (post_id, id)
+);
+
+CREATE TABLE feed_poll_votes (
+  post_id UUID NOT NULL REFERENCES feed_posts(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  option_id UUID NOT NULL,
+  voted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (post_id, user_id),
+  FOREIGN KEY (post_id, option_id) REFERENCES feed_poll_options(post_id, id) ON DELETE CASCADE
 );
 
 CREATE TABLE feed_comments (

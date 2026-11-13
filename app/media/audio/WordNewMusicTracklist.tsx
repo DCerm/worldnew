@@ -11,6 +11,7 @@ type WordNewMusicTracklistProps = {
   hasPaidCommunityAccess?: boolean;
   forceFullPlayback?: boolean;
   showCartButton?: boolean;
+  hidePurchaseAction?: boolean;
   title?: string;
   artworkUrl?: string | null;
 };
@@ -50,6 +51,7 @@ export function WordNewMusicTracklist({
   hasPaidCommunityAccess = false,
   forceFullPlayback = false,
   showCartButton = false,
+  hidePurchaseAction = false,
   title = "Tracks",
   artworkUrl,
 }: WordNewMusicTracklistProps) {
@@ -249,7 +251,7 @@ export function WordNewMusicTracklist({
                   >
                     {isActive ? <RiPauseFill /> : <RiPlayFill />}
                   </button>
-                  {showCartButton ? (
+                  {hidePurchaseAction ? null : showCartButton ? (
                   <a
                     className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-stone-950 text-base text-white transition hover:bg-[#F839A9] sm:h-10 sm:w-10"
                     href={track.community_checkout_url || track.checkout_url || track.product_url}

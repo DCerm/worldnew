@@ -8,7 +8,8 @@ import {
 } from "react-icons/ri";
 
 import { requireUser } from "@/lib/auth";
-import { createCommentAction, createCommunityPostAction } from "@/app/actions";
+import { createCommentAction, voteFeedPollAction } from "@/app/actions";
+import { FeedComposer, FeedPollEditor } from "@/app/dashboard/FeedComposer";
 import {
   DEFAULT_PROFILE_COVER_URL,
   getCommunityFeed,
@@ -48,7 +49,7 @@ export default async function DashboardPage({
     : "home") as DashboardTab;
 
   const [feed, groups, globalCoverUrl] = await Promise.all([
-    getCommunityFeed(),
+    getCommunityFeed(user.id),
     getCommunityGroups(),
     getGlobalProfileCoverUrl(),
   ]);
@@ -131,11 +132,7 @@ export default async function DashboardPage({
               </div>
 
               {user.roles.some((role) => role === "artist_admin" || role === "super_admin") ? (
-                <form action={createCommunityPostAction} className="rounded-2xl border border-[#ffd1e9] bg-[#fff8fc] p-4">
-                  <label className="block text-sm font-black">Post an artist update</label>
-                  <textarea name="body" required rows={3} placeholder="Share an update with the community..." className="mt-3 w-full rounded-xl border border-stone-200 bg-white p-3 text-sm" />
-                  <button className="mt-3 rounded-full bg-[#F839A9] px-5 py-2.5 text-sm font-black text-white">Publish update</button>
-                </form>
+                <FeedComposer />
               ) : null}
 
               {feed.length > 0 ? feed.map((post) => (
@@ -148,6 +145,31 @@ export default async function DashboardPage({
                     {post.mediaTitle ? <span className="hidden rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-600 sm:inline">{post.mediaTitle}</span> : null}
                   </div>
                   <p className="mt-4 whitespace-pre-line text-sm leading-6 text-stone-700">{post.body || "Shared an update with the community."}</p>
+                  {post.imageUrl ? (
+                    <img src={post.imageUrl} alt="Artist post attachment" loading="lazy" className="mt-4 max-h-[560px] w-full rounded-2xl border border-stone-100 object-contain" />
+                  ) : null}
+                  {post.type === "poll" && post.pollOptions.length > 0 ? (
+                    <div className="mt-4 space-y-2 rounded-2xl border border-[#ffd1e9] bg-[#fff8fc] p-4">
+                      {post.pollOptions.map((option) => {
+                        const percent = post.pollTotalVotes ? Math.round(option.voteCount * 100 / post.pollTotalVotes) : 0;
+                        const hasVoted = post.pollOptions.some((choice) => choice.selectedByCurrentUser);
+                        return hasVoted ? (
+                          <div key={option.id} className={`relative overflow-hidden rounded-xl border px-3 py-2.5 text-sm ${option.selectedByCurrentUser ? "border-[#F839A9]" : "border-stone-200"}`}>
+                            <span className="absolute inset-y-0 left-0 bg-[#F839A9]/10" style={{ width: `${percent}%` }} />
+                            <span className="relative flex items-center justify-between gap-3"><span>{option.text}</span><strong>{percent}%</strong></span>
+                          </div>
+                        ) : (
+                          <form key={option.id} action={voteFeedPollAction}>
+                            <input type="hidden" name="postId" value={post.id} />
+                            <input type="hidden" name="optionId" value={option.id} />
+                            <button className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-left text-sm font-semibold transition hover:border-[#F839A9] hover:text-[#F839A9]">{option.text}</button>
+                          </form>
+                        );
+                      })}
+                      <p className="pt-1 text-xs font-semibold text-stone-500">{post.pollTotalVotes} {post.pollTotalVotes === 1 ? "vote" : "votes"}</p>
+                      {user.roles.some((role) => role === "artist_admin" || role === "super_admin") ? <FeedPollEditor postId={post.id} /> : null}
+                    </div>
+                  ) : null}
                   <div className="mt-4 flex items-center gap-2 text-xs font-bold text-stone-500"><RiChat3Line className="text-[#F839A9]" /> {post.comments.length} {post.comments.length === 1 ? "reply" : "replies"}</div>
                   <div className="mt-3 space-y-2 border-t border-[#ffe0ef] pt-3">
                     {post.comments.map((comment) => <p key={comment.id} className="text-sm text-stone-700"><strong>{comment.authorName}:</strong> {comment.body}</p>)}

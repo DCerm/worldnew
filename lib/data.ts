@@ -197,6 +197,9 @@ export type FeedPost = {
   createdAt: string;
   authorName: string;
   mediaTitle: string | null;
+  imageUrl: string | null;
+  pollOptions: { id: string; text: string; voteCount: number; selectedByCurrentUser: boolean }[];
+  pollTotalVotes: number;
   comments: {
     id: string;
     body: string;
@@ -813,29 +816,67 @@ export async function getMediaItemById(mediaId: string): Promise<MediaCard | nul
   }, null);
 }
 
-export async function getCommunityFeed(): Promise<FeedPost[]> {
+export async function getCommunityFeed(currentUserId?: string): Promise<FeedPost[]> {
   return withDb(async (sql) => {
-    const posts = await sql<{
+    type FeedPostRow = {
       id: string;
       body: string | null;
       post_type: string;
       created_at: string;
       author_name: string | null;
       media_title: string | null;
-    }[]>`
-      select
-        fp.id,
-        fp.body,
-        fp.post_type::text,
-        fp.created_at::text,
-        u.display_name as author_name,
-        m.title as media_title
-      from feed_posts fp
-      left join users u on u.id = fp.author_id
-      left join media_items m on m.id = fp.media_item_id
-      order by fp.created_at desc
-      limit 20
-    `;
+      image_url: string | null;
+    };
+    let posts: FeedPostRow[];
+    try {
+      posts = await sql<FeedPostRow[]>`
+        select fp.id, fp.body, fp.post_type::text as post_type, fp.created_at::text,
+          u.display_name as author_name, m.title as media_title, fp.image_url
+        from feed_posts fp
+        left join users u on u.id = fp.author_id
+        left join media_items m on m.id = fp.media_item_id
+        order by fp.created_at desc
+        limit 20
+      `;
+    } catch {
+      const legacyPosts = await sql<Omit<FeedPostRow, "image_url">[]>`
+        select fp.id, fp.body, fp.post_type::text as post_type, fp.created_at::text,
+          u.display_name as author_name, m.title as media_title
+        from feed_posts fp
+        left join users u on u.id = fp.author_id
+        left join media_items m on m.id = fp.media_item_id
+        order by fp.created_at desc
+        limit 20
+      `;
+      posts = legacyPosts.map((post) => ({ ...post, image_url: null }));
+    }
+
+    let pollOptions: {
+      id: string;
+      post_id: string;
+      option_text: string;
+      vote_count: number;
+      selected_by_current_user: boolean;
+    }[] = [];
+    try {
+      pollOptions = await sql<typeof pollOptions>`
+        select
+          poll_option.id::text,
+          poll_option.post_id::text,
+          poll_option.option_text,
+          count(vote.user_id)::int as vote_count,
+          coalesce(bool_or(vote.user_id = ${currentUserId ?? null}::uuid), false) as selected_by_current_user
+        from feed_poll_options poll_option
+        left join feed_poll_votes vote on vote.post_id = poll_option.post_id and vote.option_id = poll_option.id
+        where poll_option.post_id in (
+          select id from feed_posts where post_type = 'poll' order by created_at desc limit 20
+        )
+        group by poll_option.id, poll_option.post_id, poll_option.option_text, poll_option.sort_order
+        order by poll_option.post_id, poll_option.sort_order asc
+      `;
+    } catch {
+      // Existing text feeds remain readable until migration 011 is applied.
+    }
 
     const comments = await sql<{
       id: string;
@@ -912,6 +953,13 @@ export async function getCommunityFeed(): Promise<FeedPost[]> {
       });
     }
 
+    const pollOptionsByPost = new Map<string, Array<(typeof pollOptions)[number]>>();
+    for (const option of pollOptions) {
+      const optionsForPost = pollOptionsByPost.get(option.post_id) ?? [];
+      optionsForPost.push(option);
+      pollOptionsByPost.set(option.post_id, optionsForPost);
+    }
+
     return posts.map((post) => ({
       id: post.id,
       body: post.body,
@@ -919,6 +967,14 @@ export async function getCommunityFeed(): Promise<FeedPost[]> {
       createdAt: post.created_at,
       authorName: post.author_name ?? "World New",
       mediaTitle: post.media_title,
+      imageUrl: post.image_url,
+      pollOptions: (pollOptionsByPost.get(post.id) ?? []).map((option) => ({
+        id: option.id,
+        text: option.option_text,
+        voteCount: option.vote_count,
+        selectedByCurrentUser: option.selected_by_current_user,
+      })),
+      pollTotalVotes: (pollOptionsByPost.get(post.id) ?? []).reduce((total, option) => total + option.vote_count, 0),
       comments: (topLevelByPost.get(post.id) ?? []).map((comment) => ({
           id: comment.id,
           body: comment.body,
