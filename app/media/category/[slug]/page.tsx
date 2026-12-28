@@ -6,13 +6,8 @@ import {
   CategoryGrid,
 } from "@/app/media/media-showcases";
 import { getCurrentUser } from "@/lib/auth";
-import { getMediaLibrary } from "@/lib/data";
-import {
-  MEDIA_CATEGORIES,
-  categoryHrefForSlug,
-  categoryLabelForSlug,
-  mediaForCategory,
-} from "@/lib/media-categories";
+import { getCommunityMenuLinks, getMediaLibrary } from "@/lib/data";
+import { MEDIA_CATEGORIES, categoryLabelForSlug, mediaForCategory } from "@/lib/media-categories";
 
 const PAGE_SIZE = 50;
 
@@ -36,7 +31,7 @@ export default async function MediaCategoryPage({
     redirect("/media/audio");
   }
 
-  const [user, media] = await Promise.all([getCurrentUser(), getMediaLibrary()]);
+  const [user, media, menuLinks] = await Promise.all([getCurrentUser(), getMediaLibrary(), getCommunityMenuLinks()]);
   const categoryMedia = mediaForCategory(media, normalizedSlug);
   const isHighlightedCategory = MEDIA_CATEGORIES.some((category) => category.slug === normalizedSlug);
 
@@ -57,21 +52,15 @@ export default async function MediaCategoryPage({
             World New
           </Link>
           <nav className="hidden items-center gap-7 text-sm font-black lg:flex">
-            <Link href="/media" className="border-b-2 border-transparent py-2 text-white/90 transition hover:border-white hover:text-white">
-              Home
-            </Link>
-            {MEDIA_CATEGORIES.map((category) => (
+            {menuLinks.filter((link) => link.showHeader).map((link) => (
               <Link
-                key={category.slug}
-                href={categoryHrefForSlug(category.slug)}
-                className={`border-b-2 py-2 transition ${category.slug === normalizedSlug ? "border-white text-white" : "border-transparent text-white/90 hover:border-white hover:text-white"}`}
+                key={link.href + link.label}
+                href={link.href}
+                className={`border-b-2 py-2 transition ${link.href === `/media/category/${normalizedSlug}` ? "border-white text-white" : "border-transparent text-white/90 hover:border-white hover:text-white"}`}
               >
-                {category.label}
+                {link.label}
               </Link>
             ))}
-            <Link href="/community" className="border-b-2 border-transparent py-2 text-white/90 transition hover:border-white hover:text-white">
-              Community
-            </Link>
           </nav>
           <Link href={user ? "/dashboard?tab=home" : "/login"} className="rounded-full border border-white/45 px-6 py-3 text-sm font-black">
             {user ? "Library" : "Sign in"}

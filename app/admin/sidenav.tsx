@@ -14,6 +14,7 @@ import {
   RiPlayCircleLine,
   RiTeamLine,
   RiUserLine,
+  RiLinksLine,
 } from 'react-icons/ri';
 
 interface AdminSidebarProps {
@@ -26,6 +27,7 @@ const links = [
   { label: 'Overview', path: '/admin', icon: <RiMusic2Line /> },
   { label: 'Memberships', path: '/admin/memberships', icon: <RiCoupon2Line /> },
   { label: 'Music Store', path: '/admin/music', icon: <RiDiscLine /> },
+  { label: 'Links', path: '/admin/links', icon: <RiLinksLine /> },
   { label: 'Add Media', path: '/admin/videos', icon: <RiMovieLine/> },
   { label: 'Categories', path: '/admin/categories', icon: <RiPriceTag3Line /> },
   { label: 'Community', path: '/community', icon: <RiTeamLine /> },

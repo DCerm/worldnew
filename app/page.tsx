@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { getCurrentUser } from "@/lib/auth";
 import { getMembershipPlans, getMediaLibrary } from "@/lib/data";
+import { formatDescription } from "@/lib/description";
 
 export default async function HomePage() {
   const [user, plans, media] = await Promise.all([
@@ -158,7 +159,7 @@ export default async function HomePage() {
                     </div>
                     <div>
                       <h3 className="text-lg lg:text-xl font-semibold">{item.title}</h3>
-                      <p className="mt-2 text-sm lg:text-md text-stone-300">{item.description ?? "Premium artist content."}</p>
+                      <p className="mt-2 text-sm lg:text-md text-stone-300">{formatDescription(item.description).join(" ") || "Premium artist content."}</p>
                     </div>
                   </div>
                 </div>

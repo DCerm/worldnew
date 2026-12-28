@@ -16,32 +16,34 @@ import {
   RiUser2Line,
   RiVideoLine,
 } from "react-icons/ri";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { CommunityMenuLink } from "@/lib/data";
 
-const topLinks = [
-  { href: "/dashboard?tab=home", label: "Home" },
-  { href: "/media/category/movies", label: "Movies" },
-  { href: "/media/audio", label: "Music" },
-  { href: "/media", label: "Videos" },
-  { href: "/media/category/mixtapes", label: "Mixtapes" },
-  { href: "/media/category/reels", label: "Reels" },
-  { href: "/media/category/behind-the-scenes", label: "Behind the Scenes" },
-  { href: "/community", label: "Community" },
+const defaultMenuLinks: CommunityMenuLink[] = [
+  { href: "/dashboard?tab=home", label: "Home", showHeader: true, showSidebar: true },
+  { href: "/media/category/movies", label: "Movies", showHeader: true, showSidebar: true },
+  { href: "/media/audio", label: "Music", showHeader: true, showSidebar: true },
+  { href: "/media", label: "Videos", showHeader: true, showSidebar: true },
+  { href: "/media/category/mixtapes", label: "Mixtapes", showHeader: true, showSidebar: true },
+  { href: "/media/category/reels", label: "Reels", showHeader: true, showSidebar: true },
+  { href: "/media/category/behind-the-scenes", label: "Behind the Scenes", showHeader: true, showSidebar: true },
+  { href: "/community", label: "Community", showHeader: true, showSidebar: true },
+  { href: "https://worldnew.love", label: "Shop", showHeader: false, showSidebar: true },
+  { href: "/dashboard/profile", label: "Profile", showHeader: false, showSidebar: true },
+  { href: "/dashboard/profile", label: "Settings", showHeader: false, showSidebar: true },
 ];
 
-const sideLinks = [
-  { href: "/dashboard?tab=home", label: "Home", icon: RiHome4Line },
-  { href: "/media/category/movies", label: "Movies", icon: RiMovie2Line },
-  { href: "/media/audio", label: "Music", icon: RiMusic2Line },
-  { href: "/media", label: "Videos", icon: RiVideoLine },
-  { href: "/media/category/mixtapes", label: "Mixtapes", icon: RiFilmLine },
-  { href: "/media/category/reels", label: "Reels", icon: RiFilmLine },
-  { href: "/media/category/behind-the-scenes", label: "Behind the Scenes", icon: RiBriefcaseLine },
-  { href: "/community", label: "Community", icon: RiTeamLine },
-  { href: "https://worldnew.love", label: "Shop", icon: RiShoppingBag3Line, external: true },
-  { href: "/dashboard/profile", label: "Profile", icon: RiUser2Line },
-  { href: "/dashboard/profile", label: "Settings", icon: RiSettings3Line },
-];
+function menuIcon(label: string) {
+  if (label === "Home") return RiHome4Line;
+  if (label === "Music") return RiMusic2Line;
+  if (label === "Videos") return RiVideoLine;
+  if (label === "Community") return RiTeamLine;
+  if (label === "Shop") return RiShoppingBag3Line;
+  if (label === "Profile") return RiUser2Line;
+  if (label === "Settings") return RiSettings3Line;
+  if (label === "Behind the Scenes") return RiBriefcaseLine;
+  return label === "Movies" ? RiMovie2Line : RiFilmLine;
+}
 
 function isActive(pathname: string | null, href: string) {
   if (!pathname) {
@@ -65,6 +67,12 @@ export default function DashboardLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuLinks, setMenuLinks] = useState(defaultMenuLinks);
+  useEffect(() => {
+    fetch("/api/community/navigation").then((response) => response.ok ? response.json() : null).then((data: { links?: CommunityMenuLink[] } | null) => {
+      if (data?.links?.length) setMenuLinks(data.links);
+    }).catch(() => undefined);
+  }, []);
 
   const sidebar = (
     <div className="flex h-full flex-col">
@@ -80,8 +88,8 @@ export default function DashboardLayout({
       </div>
 
       <nav className="flex-1 space-y-2 overflow-y-auto px-5 py-8">
-        {sideLinks.map((item) => {
-          const Icon = item.icon;
+        {menuLinks.filter((item) => item.showSidebar).map((item) => {
+          const Icon = menuIcon(item.label);
           const active = isActive(pathname, item.href);
           const className = `flex items-center gap-4 rounded-2xl px-5 py-4 text-sm font-bold transition ${
             active
@@ -89,7 +97,7 @@ export default function DashboardLayout({
               : "text-stone-700 hover:bg-white/70 hover:text-[#F839A9]"
           }`;
 
-          if (item.external) {
+          if (item.href.startsWith("https://")) {
             return (
               <a key={item.label} href={item.href} className={className} target="_blank" rel="noreferrer">
                 <Icon className="text-xl" />
@@ -134,7 +142,7 @@ export default function DashboardLayout({
           </Link>
 
           <nav className="hidden flex-1 items-center justify-center gap-4 text-sm font-bold xl:gap-7 lg:flex">
-            {topLinks.map((link) => (
+            {menuLinks.filter((link) => link.showHeader).map((link) => (
               <Link
                 key={link.href}
                 href={link.href}

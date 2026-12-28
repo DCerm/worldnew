@@ -54,6 +54,8 @@ export type WordPressMusicTrack = {
   preview_end_seconds?: number | null;
   cover_image_url: string;
   stream_url: string;
+  web_file_url?: string;
+  itunes_file_url?: string;
   price: number | null;
   community_price?: number | null;
   display_price?: number | null;
@@ -62,6 +64,7 @@ export type WordPressMusicTrack = {
   community_checkout_url?: string | null;
   product_url: string;
   is_featured: boolean;
+  show_in_music_sidebar?: boolean;
   show_on_website?: boolean;
   show_on_community?: boolean;
   album_show_on_community?: boolean;
@@ -94,6 +97,7 @@ export type WordPressMusicProduct = {
   display_price?: number | null;
   currency: string;
   is_featured: boolean;
+  show_in_music_sidebar?: boolean;
   show_on_website?: boolean;
   show_on_community?: boolean;
   album_show_on_community?: boolean;
@@ -475,6 +479,18 @@ export async function upsertWordPressMusicProduct(input: {
   albumAllowIndividualTrackSales?: boolean;
   albumTrackProductIds?: number[] | null;
   isFeatured?: boolean;
+  showInMusicSidebar?: boolean;
+  albumManualTracks?: Array<{
+    title: string;
+    artist?: string;
+    duration?: string;
+    preview_seconds?: number;
+    preview_start_seconds?: number;
+    preview_end_seconds?: number;
+    web_file_url?: string;
+    itunes_file_url?: string;
+    position?: number;
+  }>;
   status?: string | null;
 }) {
   const endpoint = getWordPressMusicAdminUpsertUrl();
@@ -522,6 +538,8 @@ export async function upsertWordPressMusicProduct(input: {
       ? input.albumTrackProductIds.filter((id) => Number.isInteger(id) && id > 0)
       : undefined,
     is_featured: input.isFeatured ?? false,
+    show_in_music_sidebar: input.showInMusicSidebar ?? true,
+    album_manual_tracks: input.albumManualTracks ?? [],
     status: input.status ?? "publish",
   });
 

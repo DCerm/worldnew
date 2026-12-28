@@ -8,6 +8,7 @@ import { SleekAudioPlayer, SleekVideoPlayer } from "@/app/ui/media-player";
 import type { AuthUser } from "@/lib/auth";
 import type { MediaCard } from "@/lib/data";
 import { MEDIA_CATEGORIES, categoryHrefForSlug, categoryLabelForSlug, mediaForCategory } from "@/lib/media-categories";
+import { formatDescription } from "@/lib/description";
 
 function canAccessMediaClient(user: AuthUser | null, media: MediaCard) {
   if (media.visibility === "public") return true;
@@ -400,9 +401,12 @@ export function MediaInfoDialog({
     return null;
   }
 
+  const portraitVideo = item.mediaType === "video" && item.posterDisplay === "portrait";
+  const description = formatDescription(item.description);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true">
-      <div className="w-[92vw] max-w-4xl rounded-2xl bg-white p-5 text-stone-950 shadow-2xl lg:w-[56vw]">
+      <div className={`max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl bg-white p-5 text-stone-950 shadow-2xl ${portraitVideo ? "w-[min(92vw,60dvh)]" : "w-[92vw] max-w-4xl lg:w-[56vw]"}`}>
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h3 className="text-2xl font-black">{item.title}</h3>
@@ -418,7 +422,7 @@ export function MediaInfoDialog({
         <div className="space-y-4">
           {item.playbackUrl && item.mediaType === "video" ? (
             <SleekVideoPlayer
-              className="w-full rounded-xl"
+              className={`w-full max-h-[calc(100dvh-180px)] rounded-xl ${portraitVideo ? "aspect-[2/3]" : ""}`}
               poster={item.posterImageUrl ?? undefined}
               src={item.playbackUrl}
               autoPlay
@@ -437,7 +441,7 @@ export function MediaInfoDialog({
             />
           ) : null}
 
-          <p className="text-sm text-stone-600">{item.description ?? "No description provided yet."}</p>
+          {description.length ? <div className="space-y-2 text-sm leading-6 text-stone-600">{description.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div> : <p className="text-sm text-stone-600">No description provided yet.</p>}
           <Link href={`/media/watch/${item.id}`} className="inline-flex rounded-full bg-[#F839A9] px-5 py-2 text-sm font-black text-white">
             Open full page
           </Link>

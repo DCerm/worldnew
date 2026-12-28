@@ -3,6 +3,7 @@ import { RiShoppingCart2Line } from "react-icons/ri";
 
 import { WordNewMusicTracklist } from "@/app/media/audio/WordNewMusicTracklist";
 import { getCurrentUser, getDashboardDestination } from "@/lib/auth";
+import { getCommunityMenuLinks } from "@/lib/data";
 import {
   getWordPressMusicProductsForAdmin,
   type WordPressMusicProduct,
@@ -10,6 +11,12 @@ import {
 } from "@/lib/wordpress";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 10;
+
+function PageLinks({ page, pages, keyName }: { page: number; pages: number; keyName: string }) {
+  if (pages <= 1) return null;
+  return <nav aria-label="Music pages" className="mt-4 flex flex-wrap items-center gap-2">{Array.from({ length: pages }, (_, i) => i + 1).map((value) => <Link key={value} href={`/media/audio?${keyName}=${value}`} aria-current={value === page ? "page" : undefined} className={`rounded-full px-3 py-1.5 text-xs font-bold ${value === page ? "bg-[#F839A9] text-white" : "border border-stone-200 text-stone-700"}`}>{value}</Link>)}</nav>;
+}
 
 function productToTrack(product: WordPressMusicProduct): WordPressMusicTrack {
   return {
@@ -59,10 +66,12 @@ function formatPrice(amount: number | null | undefined, currency: string) {
   }).format(amount);
 }
 
-export default async function AudioExperiencePage() {
-  const [user, products] = await Promise.all([
+export default async function AudioExperiencePage({ searchParams }: { searchParams: Promise<{ albumsPage?: string; tracksPage?: string }> }) {
+  const [user, products, menuLinks, query] = await Promise.all([
     getCurrentUser(),
     getWordPressMusicProductsForAdmin(),
+    getCommunityMenuLinks(),
+    searchParams,
   ]);
   const dashboardHref = user ? getDashboardDestination(user) : "/login";
   const albums = products.filter(isCommunityAlbumVisible);
@@ -70,6 +79,11 @@ export default async function AudioExperiencePage() {
   const standaloneTracks = products
     .filter((product) => product.kind === "track" && isCommunityVisible(product) && !albumTrackIds.has(product.id))
     .map(productToTrack);
+  const pageFor = (value: string | undefined, count: number) => Math.min(Math.max(parseInt(value ?? "1", 10) || 1, 1), Math.max(1, Math.ceil(count / PAGE_SIZE)));
+  const albumsPage = pageFor(query.albumsPage, albums.length);
+  const tracksPage = pageFor(query.tracksPage, standaloneTracks.length);
+  const visibleAlbums = albums.slice((albumsPage - 1) * PAGE_SIZE, albumsPage * PAGE_SIZE);
+  const visibleTracks = standaloneTracks.slice((tracksPage - 1) * PAGE_SIZE, tracksPage * PAGE_SIZE);
 
   return (
     <main className="min-h-screen bg-white text-stone-950">
@@ -79,24 +93,7 @@ export default async function AudioExperiencePage() {
             World New
           </Link>
           <nav className="hidden items-center gap-7 text-sm font-black lg:flex">
-            <Link href="/media/category/movies" className="border-b-2 border-transparent py-2 text-white/90 hover:border-white">
-              Movies
-            </Link>
-            <Link href="/media/audio" className="border-b-2 border-white py-2 text-white">
-              Music
-            </Link>
-            <Link href="/media" className="border-b-2 border-transparent py-2 text-white/90 hover:border-white">
-              Videos
-            </Link>
-            <Link href="/media/category/mixtapes" className="border-b-2 border-transparent py-2 text-white/90 hover:border-white">
-              Mixtapes
-            </Link>
-            <Link href="/media/category/reels" className="border-b-2 border-transparent py-2 text-white/90 hover:border-white">
-              Reels
-            </Link>
-            <Link href="/media/category/behind-the-scenes" className="border-b-2 border-transparent py-2 text-white/90 hover:border-white">
-              Behind the Scenes
-            </Link>
+            {menuLinks.filter((link) => link.showHeader).map((link) => <Link key={link.href + link.label} href={link.href} className={`border-b-2 py-2 ${link.href === "/media/audio" ? "border-white text-white" : "border-transparent text-white/90 hover:border-white"}`}>{link.label}</Link>)}
           </nav>
           <Link href={dashboardHref} className="rounded-full border border-white/45 px-6 py-3 text-sm font-black">
             {user ? "Library" : "Sign in"}
@@ -118,7 +115,7 @@ export default async function AudioExperiencePage() {
 
           {albums.length > 0 ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {albums.map((album) => {
+            {visibleAlbums.map((album) => {
                 const displayPrice = album.display_price ?? album.community_price ?? album.price;
                 const checkoutUrl = `/checkout/product/${album.id}`;
 
@@ -174,15 +171,17 @@ export default async function AudioExperiencePage() {
               No albums are available yet.
             </div>
           )}
+          <PageLinks page={albumsPage} pages={Math.ceil(albums.length / PAGE_SIZE)} keyName="albumsPage" />
         </div>
 
         <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
           <WordNewMusicTracklist
-            tracks={standaloneTracks}
+            tracks={visibleTracks}
             hasPaidCommunityAccess={Boolean(user?.activePlanCode)}
             showCartButton
             title="Tracks"
           />
+          <PageLinks page={tracksPage} pages={Math.ceil(standaloneTracks.length / PAGE_SIZE)} keyName="tracksPage" />
         </aside>
       </section>
     </main>

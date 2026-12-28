@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FaHeart } from "react-icons/fa";
 import { RiCloseLine, RiPauseFill, RiPlayFill, RiSearchLine } from "react-icons/ri";
 
@@ -13,7 +13,8 @@ import {
   MediaPoster,
 } from "@/app/media/media-showcases";
 import { SleekAudioPlayer, SleekVideoPlayer } from "@/app/ui/media-player";
-import { MEDIA_CATEGORIES, categoryHrefForSlug } from "@/lib/media-categories";
+import { formatDescription } from "@/lib/description";
+import type { CommunityMenuLink } from "@/lib/data";
 
 type Props = {
   user: AuthUser | null;
@@ -21,6 +22,20 @@ type Props = {
   dashboardHref: string;
   musicSidebarHeading?: string;
 };
+
+const defaultNavigation: CommunityMenuLink[] = [
+  { label: "Home", href: "/dashboard?tab=home", showHeader: true, showSidebar: true },
+  { label: "Movies", href: "/media/category/movies", showHeader: true, showSidebar: true },
+  { label: "Music", href: "/media/audio", showHeader: true, showSidebar: true },
+  { label: "Videos", href: "/media", showHeader: true, showSidebar: true },
+  { label: "Mixtapes", href: "/media/category/mixtapes", showHeader: true, showSidebar: true },
+  { label: "Reels", href: "/media/category/reels", showHeader: true, showSidebar: true },
+  { label: "Behind the Scenes", href: "/media/category/behind-the-scenes", showHeader: true, showSidebar: true },
+  { label: "Community", href: "/community", showHeader: true, showSidebar: true },
+  { label: "Shop", href: "https://worldnew.love", showHeader: false, showSidebar: true },
+  { label: "Profile", href: "/dashboard/profile", showHeader: false, showSidebar: true },
+  { label: "Settings", href: "/dashboard/profile", showHeader: false, showSidebar: true },
+];
 
 function TopSong({
   item,
@@ -70,6 +85,12 @@ export default function MediaExperience({ user, media, dashboardHref, musicSideb
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [activeAudio, setActiveAudio] = useState<MediaCard | null>(null);
   const [audioPlayerOpen, setAudioPlayerOpen] = useState(false);
+  const [navigation, setNavigation] = useState(defaultNavigation);
+  useEffect(() => {
+    fetch("/api/community/navigation").then((response) => response.ok ? response.json() : null).then((data: { links?: CommunityMenuLink[] } | null) => {
+      if (data?.links?.length) setNavigation(data.links);
+    }).catch(() => undefined);
+  }, []);
 
   const featuredItem = useMemo(() => {
     return media.find((item) => item.isFeatured && item.mediaType === "video")
@@ -78,7 +99,7 @@ export default function MediaExperience({ user, media, dashboardHref, musicSideb
       ?? null;
   }, [media]);
 
-  const audioItems = media.filter((item) => item.mediaType === "audio");
+  const audioItems = media.filter((item) => item.mediaType === "audio" && item.showInMusicSidebar !== false);
   const selectedItem = selectedItemId ? media.find((item) => item.id === selectedItemId) ?? null : null;
   const audioIsLocked = activeAudio ? !canOpenAudioPlayer(user, activeAudio) : false;
   const shouldLimitAudioToPreview = Boolean(
@@ -110,21 +131,15 @@ export default function MediaExperience({ user, media, dashboardHref, musicSideb
       <header className="sticky top-0 z-40 bg-[#F839A9] text-white shadow-[0_18px_45px_-32px_rgba(248,57,169,.9)]">
         <div className="mx-auto flex h-20 max-w-[1500px] items-center justify-between gap-5 px-5 lg:px-10">
           <nav className="hidden items-center gap-9 text-sm font-black lg:flex">
-            <Link href="/media" className="border-b-2 border-white py-2 text-white">
-              Home
-            </Link>
-            {MEDIA_CATEGORIES.map((category) => (
+            {navigation.filter((link) => link.showHeader).map((link) => (
               <Link
-                key={category.slug}
-                href={categoryHrefForSlug(category.slug)}
-                className="border-b-2 border-transparent py-2 text-white/90 transition hover:border-white hover:text-white"
+                key={link.href + link.label}
+                href={link.href}
+                className={`border-b-2 py-2 transition hover:border-white hover:text-white ${link.href === "/media" ? "border-white text-white" : "border-transparent text-white/90"}`}
               >
-                {category.label}
+                {link.label}
               </Link>
             ))}
-            <Link href="/community" className="border-b-2 border-transparent py-2 text-white/90 transition hover:border-white hover:text-white">
-              Community
-            </Link>
           </nav>
 
           <Link href="/media" className="text-2xl font-black uppercase tracking-[-0.06em] lg:hidden">
@@ -174,7 +189,7 @@ export default function MediaExperience({ user, media, dashboardHref, musicSideb
             {featuredItem?.title ?? "franke' - together (music video)"}
           </h1>
           <p className="mt-4 max-w-xl text-sm font-semibold text-white/90">
-            {featuredItem?.description ?? "This is one of the first songs I ever wrote."}
+            {formatDescription(featuredItem?.description).join(" ") || "This is one of the first songs I ever wrote."}
           </p>
           <div className="mt-7 flex flex-wrap gap-4">
             <Link href={featuredItem ? `/media/watch/${featuredItem.id}` : "/media"} className="inline-flex items-center gap-2 rounded-full bg-[#F839A9] px-8 py-3 text-sm font-black text-white">

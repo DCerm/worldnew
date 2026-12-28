@@ -47,7 +47,7 @@ export default async function WatchMediaPage({
         <p className="text-sm text-stone-300">{media.title}</p>
       </div>
 
-      <section className="flex h-[calc(100vh-64px)] w-full items-center justify-center">
+      <section className={`flex h-[calc(100dvh-64px)] items-center justify-center ${media.mediaType === "video" && media.posterDisplay === "portrait" ? "mx-auto w-[min(100vw,62dvh)]" : "w-full"}`}>
         {lockedState ? (
           <div className="space-y-5 rounded-2xl border border-white/20 bg-black px-6 py-8 text-center text-stone-300">
             <p>{lockedState.message}</p>

@@ -830,6 +830,38 @@ export async function updateMusicSidebarHeadingAction(formData: FormData) {
   await setToast("Music sidebar heading updated.");
 }
 
+export async function saveCommunityMenuLinksAction(formData: FormData) {
+  const user = await requireAdmin();
+  const sql = requireDatabase();
+  let submitted: unknown;
+  try {
+    submitted = JSON.parse(String(formData.get("links") ?? "[]"));
+  } catch {
+    await setToast("Menu links could not be saved. Please check the entries.", "error");
+    return;
+  }
+  if (!Array.isArray(submitted) || submitted.length > 40) {
+    await setToast("Add no more than 40 menu links.", "error");
+    return;
+  }
+  const links = submitted.flatMap((value) => {
+    if (!value || typeof value !== "object") return [];
+    const link = value as Record<string, unknown>;
+    const label = typeof link.label === "string" ? link.label.trim().slice(0, 50) : "";
+    const href = typeof link.href === "string" ? link.href.trim().slice(0, 500) : "";
+    if (!label || !(href.startsWith("/") || /^https:\/\//i.test(href))) return [];
+    return [{ label, href, showHeader: Boolean(link.showHeader), showSidebar: Boolean(link.showSidebar) }];
+  });
+  await sql`
+    insert into app_settings (setting_key, setting_value, updated_by, updated_at)
+    values ('community_menu_links', ${JSON.stringify(links)}, ${user.id}, now())
+    on conflict (setting_key) do update
+    set setting_value = excluded.setting_value, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+  `;
+  for (const route of ["/admin", "/admin/links", "/dashboard", "/community", "/media", "/media/audio"]) revalidatePath(route);
+  await setToast("Community navigation links updated.");
+}
+
 function parseMembershipFeatures(featuresInput: string) {
   return featuresInput
     .split(/\r?\n|,/g)
@@ -1248,6 +1280,7 @@ export async function saveWordPressMusicProductAction(formData: FormData) {
   const previewEndSecondsInput = String(formData.get("previewEndSeconds") ?? "").trim();
   const status = String(formData.get("status") ?? "publish").trim().toLowerCase();
   const isFeatured = String(formData.get("isFeatured") ?? "") === "on";
+  const showInMusicSidebar = String(formData.get("showInMusicSidebar") ?? "") === "on";
   const showOnWebsite = String(formData.get("showOnWebsite") ?? "") === "on";
   const showOnCommunity = String(formData.get("showOnCommunity") ?? "") === "on";
   const albumPackageModeInput = String(formData.get("albumPackageMode") ?? "").trim();
@@ -1280,6 +1313,21 @@ export async function saveWordPressMusicProductAction(formData: FormData) {
         return leftPosition - rightPosition || left - right;
       })
     : null;
+  const albumManualTrackCount = Math.min(100, Math.max(0, Number(formData.get("albumManualTrackCount") ?? 0) || 0));
+  const albumManualTracks = Array.from({ length: albumManualTrackCount }, (_, index) => {
+    const field = (name: string) => String(formData.get(`albumManualTrack_${index}_${name}`) ?? "").trim();
+    return {
+      position: parseOptionalPositiveInt(field("position")) ?? index + 1,
+      title: field("title"),
+      artist: field("artist"),
+      duration: field("duration"),
+      preview_seconds: Math.max(5, Number(field("previewSeconds")) || 30),
+      preview_start_seconds: Math.max(0, Number(field("previewStartSeconds")) || 0),
+      preview_end_seconds: Math.max(0, Number(field("previewEndSeconds")) || 0),
+      web_file_url: field("webFileUrl"),
+      itunes_file_url: field("itunesFileUrl"),
+    };
+  }).filter((track) => track.title);
   const communityPlaybackModeInput = String(
     formData.get("communityPlaybackMode") ?? "preview"
   ).trim();
@@ -1376,6 +1424,8 @@ export async function saveWordPressMusicProductAction(formData: FormData) {
       albumAllowIndividualTrackSales,
       albumTrackProductIds,
       isFeatured,
+      showInMusicSidebar,
+      albumManualTracks: releaseKind === "album" && albumPackageMode === "zip_package" ? albumManualTracks : [],
       status,
     });
   } catch (error) {

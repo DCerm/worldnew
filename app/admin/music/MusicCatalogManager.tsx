@@ -150,6 +150,7 @@ function TrackFormFields({
   const albumPackage = product?.album_package;
   const albumPackageMode = product?.album_package_mode ?? ((product?.album_track_product_ids?.length ?? 0) > 0 ? "existing_tracks" : "zip_package");
   const [selectedPackageMode, setSelectedPackageMode] = useState<"existing_tracks" | "zip_package">(albumPackageMode);
+  const [manualTrackCount, setManualTrackCount] = useState(Math.max(1, product?.bundle_tracks.length ?? 0));
   const selectedAlbumTrackIds = new Set(product?.album_track_product_ids ?? []);
 
   return (
@@ -362,7 +363,31 @@ function TrackFormFields({
             </div>
           </div>
           </>
-          ) : <p className="mt-3 text-xs leading-5 text-stone-500">This album is delivered as one ZIP package. Its songs can be listed for streaming, but are not separate purchase products.</p>}
+          ) : (
+            <div className="mt-4 space-y-3">
+              <input type="hidden" name="albumManualTrackCount" value={manualTrackCount} />
+              <div>
+                <p className="text-sm font-black text-stone-900">Tracklist shown with this ZIP album</p>
+                <p className="mt-1 text-xs leading-5 text-stone-500">Add each song in display order. These are album tracks, not separate WooCommerce products. Add public web file URLs if listeners should stream each song in the community.</p>
+              </div>
+              {Array.from({ length: manualTrackCount }, (_, index) => {
+                const track = product?.bundle_tracks[index];
+                return (
+                  <fieldset key={index} className="grid gap-2 rounded-xl border border-[#ffd1e9] bg-white p-3 md:grid-cols-4">
+                    <legend className="px-1 text-xs font-black text-[#F839A9]">Track {index + 1}</legend>
+                    <input name={`albumManualTrack_${index}_position`} type="number" min="1" defaultValue={index + 1} aria-label={`Track ${index + 1} order`} placeholder="Order" className="rounded-lg border border-stone-200 px-3 py-2 text-sm" />
+                    <input name={`albumManualTrack_${index}_title`} defaultValue={track?.title ?? ""} placeholder="Track title" className="rounded-lg border border-stone-200 px-3 py-2 text-sm md:col-span-2" />
+                    <input name={`albumManualTrack_${index}_artist`} defaultValue={track?.artist ?? product?.artist ?? ""} placeholder="Artist" className="rounded-lg border border-stone-200 px-3 py-2 text-sm" />
+                    <input name={`albumManualTrack_${index}_duration`} defaultValue={track?.duration ?? ""} placeholder="Full length e.g. 3:45" className="rounded-lg border border-stone-200 px-3 py-2 text-sm" />
+                    <input name={`albumManualTrack_${index}_previewSeconds`} type="number" min="5" defaultValue={track?.preview_seconds ?? 30} placeholder="Preview seconds" className="rounded-lg border border-stone-200 px-3 py-2 text-sm" />
+                    <input name={`albumManualTrack_${index}_webFileUrl`} defaultValue={track?.stream_url ?? ""} placeholder="Public web audio URL (optional)" className="rounded-lg border border-stone-200 px-3 py-2 text-sm md:col-span-2" />
+                    <input name={`albumManualTrack_${index}_itunesFileUrl`} defaultValue={track?.itunes_file_url ?? ""} placeholder="iTunes file URL (optional)" className="rounded-lg border border-stone-200 px-3 py-2 text-sm md:col-span-2" />
+                  </fieldset>
+                );
+              })}
+              <button type="button" onClick={() => setManualTrackCount((count) => Math.min(100, count + 1))} disabled={manualTrackCount >= 100} className="rounded-full border border-[#ffd1e9] px-4 py-2 text-xs font-black text-[#F839A9] disabled:opacity-50">+ Add track</button>
+            </div>
+          )}
         </fieldset>
       ) : null}
 
@@ -376,6 +401,13 @@ function TrackFormFields({
           />
           Show on website
         </label>
+
+        {!isAlbum ? (
+          <label className="inline-flex items-center gap-2 text-sm text-stone-700">
+            <input type="checkbox" name="showInMusicSidebar" defaultChecked={product?.show_in_music_sidebar ?? true} className="h-4 w-4 accent-[#F839A9]" />
+            Show in Netflix music playlist
+          </label>
+        ) : null}
 
         <label className="inline-flex items-center gap-2 text-sm text-stone-700">
           <input

@@ -2635,7 +2635,8 @@ if (! class_exists('WorldNewCommunityBridge')) {
             $is_featured = get_post_meta($post->ID, '_worldnew_music_featured', true) === 'yes';
             $show_on_website = 'no' !== get_post_meta($post->ID, '_worldnew_music_show_on_website', true);
             $show_on_community = 'no' !== get_post_meta($post->ID, '_worldnew_music_show_on_community', true);
-            $album_show_on_community = get_post_meta($post->ID, '_worldnew_album_show_on_community', true) === 'yes';
+            $album_show_setting = get_post_meta($post->ID, '_worldnew_album_show_on_community', true);
+            $album_show_on_community = '' === $album_show_setting ? ('no' !== get_post_meta($post->ID, '_worldnew_music_show_on_community', true)) : 'yes' === $album_show_setting;
             $album_community_playback_mode = (string) get_post_meta($post->ID, '_worldnew_album_community_playback_mode', true);
             if (! in_array($album_community_playback_mode, array('preview', 'full', 'members_full'), true)) {
                 $album_community_playback_mode = 'preview';
@@ -2660,15 +2661,12 @@ if (! class_exists('WorldNewCommunityBridge')) {
             $album_minimum_offer_price = (string) get_post_meta($post->ID, '_worldnew_album_minimum_offer_price', true);
             $album_enable_donation = get_post_meta($post->ID, '_worldnew_album_enable_donation', true) === 'yes';
             $album_allow_individual_track_sales = get_post_meta($post->ID, '_worldnew_album_allow_individual_track_sales', true) === 'yes';
-            $album_package_mode = (string) get_post_meta($post->ID, '_worldnew_album_package_mode', true);
+            $album_package_mode = $this->get_album_package_mode($post->ID);
             $album_package_zip_url = (string) get_post_meta($post->ID, '_worldnew_album_package_zip_url', true);
             $album_tracklist_pdf_url = (string) get_post_meta($post->ID, '_worldnew_album_tracklist_pdf_url', true);
             $album_thankyou_pdf_url = (string) get_post_meta($post->ID, '_worldnew_album_thankyou_pdf_url', true);
             $album_itunes_guide_pdf_url = (string) get_post_meta($post->ID, '_worldnew_album_itunes_guide_pdf_url', true);
             $album_tracks = $this->get_album_package_tracks($post->ID);
-            if (! in_array($album_package_mode, array('existing_tracks', 'zip_package'), true)) {
-                $album_package_mode = ! empty(get_post_meta($post->ID, '_worldnew_album_track_product_ids', true)) ? 'existing_tracks' : 'zip_package';
-            }
             ?>
             <style>
                 #woocommerce-product-data .worldnew-music-download-options,
@@ -3473,9 +3471,9 @@ if (! class_exists('WorldNewCommunityBridge')) {
             $album_minimum_offer_price = isset($_POST['worldnew_album_minimum_offer_price']) ? sanitize_text_field(wp_unslash($_POST['worldnew_album_minimum_offer_price'])) : '';
             $album_package_mode = isset($_POST['worldnew_album_package_mode'])
                 ? sanitize_text_field(wp_unslash($_POST['worldnew_album_package_mode']))
-                : (string) get_post_meta($post_id, '_worldnew_album_package_mode', true);
+                : $this->get_album_package_mode($post_id);
             if (! in_array($album_package_mode, array('existing_tracks', 'zip_package'), true)) {
-                $album_package_mode = 'zip_package';
+                $album_package_mode = $this->get_album_package_mode($post_id);
             }
             $album_package_zip_url = isset($_POST['worldnew_album_package_zip_url']) ? esc_url_raw(wp_unslash($_POST['worldnew_album_package_zip_url'])) : '';
             $album_tracklist_pdf_url = isset($_POST['worldnew_album_tracklist_pdf_url']) ? esc_url_raw(wp_unslash($_POST['worldnew_album_tracklist_pdf_url'])) : '';
@@ -3493,7 +3491,8 @@ if (! class_exists('WorldNewCommunityBridge')) {
                     : array()
             );
             $album_track_product_ids = array();
-            if (isset($_POST['worldnew_album_track_product_ids']) && is_array($_POST['worldnew_album_track_product_ids'])) {
+            $has_album_track_selection = isset($_POST['worldnew_album_track_product_ids']) && is_array($_POST['worldnew_album_track_product_ids']);
+            if ($has_album_track_selection) {
                 $raw_album_track_product_ids = array_map('absint', wp_unslash($_POST['worldnew_album_track_product_ids']));
                 $raw_album_track_positions = isset($_POST['worldnew_album_track_product_position']) && is_array($_POST['worldnew_album_track_product_position'])
                     ? array_map('absint', wp_unslash($_POST['worldnew_album_track_product_position']))
@@ -3552,17 +3551,22 @@ if (! class_exists('WorldNewCommunityBridge')) {
             update_post_meta($post_id, '_worldnew_album_enable_donation', isset($_POST['worldnew_album_enable_donation']) ? 'yes' : 'no');
             update_post_meta($post_id, '_worldnew_album_allow_individual_track_sales', isset($_POST['worldnew_album_allow_individual_track_sales']) ? 'yes' : 'no');
             update_post_meta($post_id, '_worldnew_album_package_mode', $album_package_mode);
+            update_post_meta($post_id, '_worldnew_album_package_mode_source', 'explicit');
             update_post_meta($post_id, '_worldnew_album_package_zip_url', $album_package_zip_url);
             update_post_meta($post_id, '_worldnew_album_tracklist_pdf_url', $album_tracklist_pdf_url);
             update_post_meta($post_id, '_worldnew_album_thankyou_pdf_url', $album_thankyou_pdf_url);
             update_post_meta($post_id, '_worldnew_album_itunes_guide_pdf_url', $album_itunes_guide_pdf_url);
-            update_post_meta($post_id, '_worldnew_album_track_product_ids', $album_track_product_ids);
+            if ($has_album_track_selection) {
+                update_post_meta($post_id, '_worldnew_album_track_product_ids', $album_track_product_ids);
+            }
             $this->sync_album_product_type_for_package_mode($post_id, $album_package_mode);
 
             if ('existing_tracks' === $album_package_mode) {
-                delete_post_meta($post_id, '_worldnew_album_tracks');
-                if (! empty($album_track_product_ids)) {
-                    $this->sync_album_tracks_from_product_ids($post_id, $album_track_product_ids);
+                if ($has_album_track_selection) {
+                    delete_post_meta($post_id, '_worldnew_album_tracks');
+                    if (! empty($album_track_product_ids)) {
+                        $this->sync_album_tracks_from_product_ids($post_id, $album_track_product_ids);
+                    }
                 }
             } elseif (! empty($album_tracks)) {
                 update_post_meta($post_id, '_worldnew_album_tracks', $album_tracks);
@@ -3752,6 +3756,35 @@ if (! class_exists('WorldNewCommunityBridge')) {
             update_post_meta($album_id, '_worldnew_album_tracks', $tracks);
         }
 
+        private function get_album_package_mode($product_id, $product = null) {
+            $stored_mode = (string) get_post_meta($product_id, '_worldnew_album_package_mode', true);
+            $mode_source = (string) get_post_meta($product_id, '_worldnew_album_package_mode_source', true);
+
+            if ('explicit' === $mode_source && in_array($stored_mode, array('existing_tracks', 'zip_package'), true)) {
+                return $stored_mode;
+            }
+
+            if (! $product && function_exists('wc_get_product')) {
+                $product = wc_get_product($product_id);
+            }
+
+            $product_type = is_object($product) && method_exists($product, 'get_type')
+                ? (string) $product->get_type()
+                : '';
+            $stored_track_ids = array_filter(array_map('absint', (array) get_post_meta($product_id, '_worldnew_album_track_product_ids', true)));
+            $child_track_ids = $product ? $this->get_album_child_product_ids($product) : array();
+
+            if (in_array($product_type, array('bundle', 'woosb'), true) || ! empty($stored_track_ids) || ! empty($child_track_ids)) {
+                return 'existing_tracks';
+            }
+
+            if (in_array($stored_mode, array('existing_tracks', 'zip_package'), true)) {
+                return $stored_mode;
+            }
+
+            return 'zip_package';
+        }
+
         private function sync_album_product_type_for_package_mode($product_id, $package_mode) {
             if (! taxonomy_exists('product_type')) {
                 return;
@@ -3761,6 +3794,10 @@ if (! class_exists('WorldNewCommunityBridge')) {
             $current_type = is_array($current_terms) && ! empty($current_terms) ? (string) $current_terms[0] : '';
 
             if ('existing_tracks' === $package_mode) {
+                if (in_array($current_type, array('bundle', 'woosb'), true)) {
+                    return;
+                }
+
                 $bundle_term = get_term_by('slug', 'bundle', 'product_type');
                 if (! $bundle_term || is_wp_error($bundle_term)) {
                     $bundle_term = get_term_by('slug', 'woosb', 'product_type');
@@ -4079,6 +4116,10 @@ if (! class_exists('WorldNewCommunityBridge')) {
             $occasions = $this->get_lovebox_occasions($product_id);
             $reasons_heading = (string) get_post_meta($product_id, '_worldnew_lovebox_reasons_heading', true);
             $reasons_heading = $reasons_heading ? $reasons_heading : 'Reasons to get a video';
+            $personal_button_text = (string) get_post_meta($product_id, '_worldnew_lovebox_personal_button_text', true);
+            $personal_button_text = $personal_button_text ? $personal_button_text : 'Book a personal video';
+            $business_button_text = (string) get_post_meta($product_id, '_worldnew_lovebox_business_button_text', true);
+            $business_button_text = $business_button_text ? $business_button_text : 'Book a business video';
             $price_html = $this->get_clean_product_price_html($product);
             $checkout_action = admin_url('admin-post.php');
 
@@ -4175,7 +4216,7 @@ if (! class_exists('WorldNewCommunityBridge')) {
                                         </select>
                                     </label>
                                 <?php endif; ?>
-                                <button type="submit" class="worldnew-cameo-primary">Book a personal video</button>
+                                <button type="submit" class="worldnew-cameo-primary"><?php echo esc_html($personal_button_text); ?></button>
                             </form>
 
                             <form method="post" action="<?php echo esc_url($checkout_action); ?>" class="worldnew-cameo-booking-form">
@@ -4194,7 +4235,7 @@ if (! class_exists('WorldNewCommunityBridge')) {
                                         </select>
                                     </label>
                                 <?php endif; ?>
-                                <button type="submit" class="worldnew-cameo-secondary">Book a business video</button>
+                                <button type="submit" class="worldnew-cameo-secondary"><?php echo esc_html($business_button_text); ?></button>
                             </form>
 
                             <?php if ($about) : ?>
@@ -4376,6 +4417,8 @@ JS;
             $profile_name = (string) get_post_meta($post->ID, '_worldnew_lovebox_profile_name', true);
             $profile_role = (string) get_post_meta($post->ID, '_worldnew_lovebox_profile_role', true);
             $reasons_heading = (string) get_post_meta($post->ID, '_worldnew_lovebox_reasons_heading', true);
+            $personal_button_text = (string) get_post_meta($post->ID, '_worldnew_lovebox_personal_button_text', true);
+            $business_button_text = (string) get_post_meta($post->ID, '_worldnew_lovebox_business_button_text', true);
             $profile_image_id = absint(get_post_meta($post->ID, '_worldnew_lovebox_profile_image_id', true));
             $profile_image_url = $profile_image_id > 0 ? (string) wp_get_attachment_image_url($profile_image_id, 'thumbnail') : '';
             $media_rows = get_post_meta($post->ID, '_worldnew_lovebox_media_gallery', true);
@@ -4424,6 +4467,14 @@ JS;
                     <label for="worldnew_lovebox_reasons_heading">Reasons heading</label>
                     <input type="text" id="worldnew_lovebox_reasons_heading" name="worldnew_lovebox_reasons_heading" value="<?php echo esc_attr($reasons_heading); ?>" placeholder="Reasons to get a video" />
                     <p class="description" style="margin:6px 0 0;">Changes the heading above the occasions shown on this Lovebox service.</p>
+                </div>
+                <div class="worldnew-lovebox-field">
+                    <label for="worldnew_lovebox_personal_button_text">Personal video button text</label>
+                    <input type="text" id="worldnew_lovebox_personal_button_text" name="worldnew_lovebox_personal_button_text" value="<?php echo esc_attr($personal_button_text); ?>" placeholder="Book a personal video" />
+                </div>
+                <div class="worldnew-lovebox-field">
+                    <label for="worldnew_lovebox_business_button_text">Business video button text</label>
+                    <input type="text" id="worldnew_lovebox_business_button_text" name="worldnew_lovebox_business_button_text" value="<?php echo esc_attr($business_button_text); ?>" placeholder="Book a business video" />
                 </div>
             </div>
 
@@ -4752,6 +4803,8 @@ JS;
             update_post_meta($post_id, '_worldnew_lovebox_profile_name', isset($_POST['worldnew_lovebox_profile_name']) ? sanitize_text_field(wp_unslash($_POST['worldnew_lovebox_profile_name'])) : '');
             update_post_meta($post_id, '_worldnew_lovebox_profile_role', isset($_POST['worldnew_lovebox_profile_role']) ? sanitize_text_field(wp_unslash($_POST['worldnew_lovebox_profile_role'])) : '');
             update_post_meta($post_id, '_worldnew_lovebox_reasons_heading', isset($_POST['worldnew_lovebox_reasons_heading']) ? sanitize_text_field(wp_unslash($_POST['worldnew_lovebox_reasons_heading'])) : '');
+            update_post_meta($post_id, '_worldnew_lovebox_personal_button_text', isset($_POST['worldnew_lovebox_personal_button_text']) ? sanitize_text_field(wp_unslash($_POST['worldnew_lovebox_personal_button_text'])) : '');
+            update_post_meta($post_id, '_worldnew_lovebox_business_button_text', isset($_POST['worldnew_lovebox_business_button_text']) ? sanitize_text_field(wp_unslash($_POST['worldnew_lovebox_business_button_text'])) : '');
             update_post_meta($post_id, '_worldnew_lovebox_profile_image_id', isset($_POST['worldnew_lovebox_profile_image_id']) ? absint(wp_unslash($_POST['worldnew_lovebox_profile_image_id'])) : 0);
             $raw_occasions = isset($_POST['worldnew_lovebox_occasions']) ? (string) wp_unslash($_POST['worldnew_lovebox_occasions']) : '';
             $occasions = array_values(array_filter(array_map(
@@ -5029,10 +5082,6 @@ JS;
 
                 if (! $stream_url && ! empty($track['itunes_file_url'])) {
                     $stream_url = (string) $track['itunes_file_url'];
-                }
-
-                if (! $stream_url) {
-                    continue;
                 }
 
                 $preview_seconds = ! empty($track['preview_seconds']) ? (int) $track['preview_seconds'] : 30;
@@ -5900,6 +5949,10 @@ JS;
             }
 
             $album_tracks = array();
+            $album_show_setting = get_post_meta($post->ID, '_worldnew_album_show_on_community', true);
+            $album_is_visible_in_community = '' === $album_show_setting
+                ? ('no' !== get_post_meta($post->ID, '_worldnew_music_show_on_community', true))
+                : 'yes' === $album_show_setting;
 
             if ($is_album) {
                 foreach ($this->get_album_track_rows($product, $post->ID) as $index => $track) {
@@ -5926,7 +5979,7 @@ JS;
                         'product_url'             => get_permalink($post->ID),
                         'is_featured'             => false,
                         'show_on_website'         => true,
-                        'show_on_community'       => get_post_meta($post->ID, '_worldnew_album_show_on_community', true) === 'yes',
+                        'show_on_community'       => $album_is_visible_in_community,
                         'community_playback_mode' => $album_community_playback_mode,
                         'can_download'            => false,
                         'download_url'            => '',
@@ -5953,9 +6006,10 @@ JS;
                 'display_price'           => null !== $community_price ? $community_price : $normal_price,
                 'currency'                => $currency,
                 'is_featured'             => get_post_meta($post->ID, '_worldnew_music_featured', true) === 'yes',
+                'show_in_music_sidebar'   => 'no' !== get_post_meta($post->ID, '_worldnew_music_sidebar_featured', true),
                 'show_on_website'         => 'no' !== get_post_meta($post->ID, '_worldnew_music_show_on_website', true),
-                'show_on_community'       => 'no' !== get_post_meta($post->ID, '_worldnew_music_show_on_community', true),
-                'album_show_on_community' => get_post_meta($post->ID, '_worldnew_album_show_on_community', true) === 'yes',
+                'show_on_community'       => $is_album ? $album_is_visible_in_community : 'no' !== get_post_meta($post->ID, '_worldnew_music_show_on_community', true),
+                'album_show_on_community' => $is_album ? $album_is_visible_in_community : false,
                 'community_playback_mode' => $is_album ? $album_community_playback_mode : $community_playback_mode,
                 'status'                  => $post->post_status,
                 'published_at'            => get_the_date('c', $post),
@@ -5969,7 +6023,7 @@ JS;
                     'thankyou_pdf_url'     => (string) get_post_meta($post->ID, '_worldnew_album_thankyou_pdf_url', true),
                     'itunes_guide_pdf_url' => (string) get_post_meta($post->ID, '_worldnew_album_itunes_guide_pdf_url', true),
                 ),
-                'album_package_mode'      => (string) get_post_meta($post->ID, '_worldnew_album_package_mode', true),
+                'album_package_mode'      => $is_album ? $this->get_album_package_mode($post->ID, $product) : (string) get_post_meta($post->ID, '_worldnew_album_package_mode', true),
                 'album_community_offer'   => array(
                     'price'                         => (string) get_post_meta($post->ID, '_worldnew_album_community_price', true),
                     'track_price'                   => (string) get_post_meta($post->ID, '_worldnew_music_community_price', true),
@@ -6118,6 +6172,7 @@ JS;
             }
 
             $product_id = isset($params['product_id']) ? absint($params['product_id']) : 0;
+            $is_new_product = $product_id < 1;
             $title = isset($params['title']) ? sanitize_text_field($params['title']) : '';
             $kind = isset($params['kind']) ? sanitize_key($params['kind']) : 'track';
             $is_album_upsert = 'bundle' === $kind || 'album' === $kind;
@@ -6170,6 +6225,7 @@ JS;
             update_post_meta($product_id, '_worldnew_music_preview_end_seconds', $preview_end_seconds);
             update_post_meta($product_id, '_worldnew_music_community_price', isset($params['community_price']) ? sanitize_text_field((string) $params['community_price']) : '');
             update_post_meta($product_id, '_worldnew_music_featured', ! empty($params['is_featured']) ? 'yes' : 'no');
+            update_post_meta($product_id, '_worldnew_music_sidebar_featured', array_key_exists('show_in_music_sidebar', $params) && empty($params['show_in_music_sidebar']) ? 'no' : 'yes');
             update_post_meta($product_id, '_worldnew_music_show_on_website', array_key_exists('show_on_website', $params) && ! $params['show_on_website'] ? 'no' : 'yes');
             update_post_meta($product_id, '_worldnew_music_show_on_community', array_key_exists('show_on_community', $params) && ! $params['show_on_community'] ? 'no' : 'yes');
             $album_show_on_community = $is_album_upsert && (array_key_exists('album_show_on_community', $params) ? ! empty($params['album_show_on_community']) : true);
@@ -6185,11 +6241,12 @@ JS;
             if ($is_album_upsert) {
                 $album_package_mode = isset($params['album_package_mode']) ? sanitize_text_field((string) $params['album_package_mode']) : '';
                 if (! in_array($album_package_mode, array('existing_tracks', 'zip_package'), true)) {
-                    $album_package_mode = array_key_exists('album_track_product_ids', $params) && is_array($params['album_track_product_ids']) && ! empty($params['album_track_product_ids'])
-                        ? 'existing_tracks'
-                        : 'zip_package';
+                    $album_package_mode = $is_new_product
+                        ? (array_key_exists('album_track_product_ids', $params) && is_array($params['album_track_product_ids']) && ! empty($params['album_track_product_ids']) ? 'existing_tracks' : 'zip_package')
+                        : $this->get_album_package_mode($product_id);
                 }
                 update_post_meta($product_id, '_worldnew_album_package_mode', $album_package_mode);
+                update_post_meta($product_id, '_worldnew_album_package_mode_source', 'explicit');
                 update_post_meta($product_id, '_worldnew_album_package_zip_url', 'zip_package' === $album_package_mode && isset($params['album_package_zip_url']) ? esc_url_raw((string) $params['album_package_zip_url']) : '');
                 update_post_meta($product_id, '_worldnew_album_community_price', isset($params['album_community_price']) ? sanitize_text_field((string) $params['album_community_price']) : '');
                 update_post_meta($product_id, '_worldnew_album_enable_offer_price', ! empty($params['album_enable_offer_price']) ? 'yes' : 'no');
@@ -6200,11 +6257,13 @@ JS;
                 if ('existing_tracks' === $album_package_mode) {
                     if (array_key_exists('album_track_product_ids', $params) && is_array($params['album_track_product_ids'])) {
                         $this->sync_album_tracks_from_product_ids($product_id, $params['album_track_product_ids']);
-                    } else {
-                        delete_post_meta($product_id, '_worldnew_album_tracks');
                     }
                 } elseif ('zip_package' === $album_package_mode) {
                     update_post_meta($product_id, '_worldnew_album_track_product_ids', array());
+                    if (array_key_exists('album_manual_tracks', $params) && is_array($params['album_manual_tracks'])) {
+                        $manual_tracks = $this->sanitize_album_package_tracks($params['album_manual_tracks']);
+                        update_post_meta($product_id, '_worldnew_album_tracks', $manual_tracks);
+                    }
                 }
                 $this->sync_album_package_download($product_id, (string) get_post_meta($product_id, '_worldnew_album_package_zip_url', true));
             }
@@ -6219,7 +6278,7 @@ JS;
                 update_post_meta($product_id, '_worldnew_music_cover_url', esc_url_raw((string) $params['cover_image_url']));
             }
 
-            if (function_exists('wc_get_product')) {
+            if ($is_new_product && function_exists('wc_get_product')) {
                 $product = wc_get_product($product_id);
                 if ($product && method_exists($product, 'save')) {
                     if (method_exists($product, 'set_virtual')) {

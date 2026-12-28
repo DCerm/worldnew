@@ -56,6 +56,7 @@ export type MediaCard = {
   fullPlaybackUrl: string | null;
   communityPlaybackMode?: "preview" | "full" | "members_full";
   sourceProductUrl?: string | null;
+  showInMusicSidebar?: boolean;
 };
 
 const WORDPRESS_VIDEO_CATEGORY_LABELS: Record<string, string> = {
@@ -98,6 +99,7 @@ function wordpressVideoProductToMediaCard(product: WordPressMusicProduct): Media
     tags: product.category_slugs ?? [],
     featuredArtists: null,
     isFeatured: Boolean(product.is_featured),
+    showInMusicSidebar: product.show_in_music_sidebar !== false,
     hiddenFromPublicPages: false,
     previewSeconds: normalizePreviewSeconds(product.preview_seconds),
     previewStartSeconds: product.preview_start_seconds ?? 0,
@@ -134,6 +136,7 @@ function wordpressAudioProductToMediaCard(product: WordPressMusicProduct): Media
     tags: product.category_slugs ?? [],
     featuredArtists: product.artist || null,
     isFeatured: Boolean(product.is_featured),
+    showInMusicSidebar: product.show_in_music_sidebar !== false,
     hiddenFromPublicPages: false,
     previewSeconds: normalizePreviewSeconds(product.preview_seconds),
     previewStartSeconds: product.preview_start_seconds ?? 0,
@@ -1324,6 +1327,53 @@ export async function getMusicSidebarHeading(): Promise<string> {
     `;
     return rows[0]?.setting_value?.trim() || "Top Songs";
   }, "Top Songs");
+}
+
+export type CommunityMenuLink = {
+  label: string;
+  href: string;
+  showHeader: boolean;
+  showSidebar: boolean;
+};
+
+export const DEFAULT_COMMUNITY_MENU_LINKS: CommunityMenuLink[] = [
+  { label: "Home", href: "/dashboard?tab=home", showHeader: true, showSidebar: true },
+  { label: "Movies", href: "/media/category/movies", showHeader: true, showSidebar: true },
+  { label: "Music", href: "/media/audio", showHeader: true, showSidebar: true },
+  { label: "Videos", href: "/media", showHeader: true, showSidebar: true },
+  { label: "Mixtapes", href: "/media/category/mixtapes", showHeader: true, showSidebar: true },
+  { label: "Reels", href: "/media/category/reels", showHeader: true, showSidebar: true },
+  { label: "Behind the Scenes", href: "/media/category/behind-the-scenes", showHeader: true, showSidebar: true },
+  { label: "Community", href: "/community", showHeader: true, showSidebar: true },
+  { label: "Shop", href: "https://worldnew.love", showHeader: false, showSidebar: true },
+  { label: "Profile", href: "/dashboard/profile", showHeader: false, showSidebar: true },
+  { label: "Settings", href: "/dashboard/profile", showHeader: false, showSidebar: true },
+];
+
+export async function getCommunityMenuLinks(): Promise<CommunityMenuLink[]> {
+  return withDb(async (sql) => {
+    const rows = await sql<{ setting_value: string | null }[]>`
+      select setting_value from app_settings where setting_key = 'community_menu_links' limit 1
+    `;
+    const raw = rows[0]?.setting_value;
+    if (!raw) return DEFAULT_COMMUNITY_MENU_LINKS;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return DEFAULT_COMMUNITY_MENU_LINKS;
+      const links = parsed.filter((link): link is CommunityMenuLink =>
+        link && typeof link.label === "string" && typeof link.href === "string"
+        && (link.href.startsWith("/") || /^https:\/\//i.test(link.href))
+      ).map((link) => ({
+        label: link.label.slice(0, 50),
+        href: link.href,
+        showHeader: Boolean(link.showHeader),
+        showSidebar: Boolean(link.showSidebar),
+      }));
+      return links;
+    } catch {
+      return DEFAULT_COMMUNITY_MENU_LINKS;
+    }
+  }, DEFAULT_COMMUNITY_MENU_LINKS);
 }
 
 export function canAccessMedia(user: AuthUser | null, media: MediaCard) {

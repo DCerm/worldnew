@@ -13,9 +13,20 @@ export function formatDescription(value: string | null | undefined): string[] {
     .replace(/&gt;/gi, ">")
     .replace(/&#0*39;|&apos;/gi, "'")
     .replace(/&quot;/gi, '"')
+    .replace(/&#(\d+);/g, (_, code: string) => {
+      const point = Number(code);
+      return point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : " ";
+    })
+    .replace(/&#x([\da-f]+);/gi, (_, code: string) => {
+      const point = parseInt(code, 16);
+      return point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : " ";
+    })
+    .replace(/&[a-z][a-z\d]+;/gi, " ")
+    .replace(/[\t ]+\n/g, "\n")
+    .replace(/[\t ]{2,}/g, " ")
     .split(/\n\s*\n|\n+/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
 
-  return paragraphs.length ? paragraphs : [value.trim()];
+  return paragraphs;
 }

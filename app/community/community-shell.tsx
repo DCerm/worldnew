@@ -12,41 +12,45 @@ import {
   RiMenuLine,
   RiMusic2Line,
   RiShoppingBag3Line,
+  RiSettings3Line,
   RiTeamLine,
   RiUser2Line,
   RiVideoLine,
 } from "react-icons/ri";
 
 import type { CommunityGroupSummary, CommunityTopicSummary } from "@/lib/data";
+import type { CommunityMenuLink } from "@/lib/data";
 import type { ReactNode } from "react";
 
 type CommunityGroupWithTopics = CommunityGroupSummary & {
   topics: CommunityTopicSummary[];
 };
 
-const topLinks = [
-  { href: "/dashboard?tab=home", label: "Home" },
-  { href: "/media/category/movies", label: "Movies" },
-  { href: "/media/audio", label: "Music" },
-  { href: "/media", label: "Videos" },
-  { href: "/media/category/mixtapes", label: "Mixtapes" },
-  { href: "/media/category/reels", label: "Reels" },
-  { href: "/media/category/behind-the-scenes", label: "Behind the Scenes" },
-  { href: "/community", label: "Community" },
+const defaultMenuLinks: CommunityMenuLink[] = [
+  { label: "Home", href: "/dashboard?tab=home", showHeader: true, showSidebar: true },
+  { label: "Movies", href: "/media/category/movies", showHeader: true, showSidebar: true },
+  { label: "Music", href: "/media/audio", showHeader: true, showSidebar: true },
+  { label: "Videos", href: "/media", showHeader: true, showSidebar: true },
+  { label: "Mixtapes", href: "/media/category/mixtapes", showHeader: true, showSidebar: true },
+  { label: "Reels", href: "/media/category/reels", showHeader: true, showSidebar: true },
+  { label: "Behind the Scenes", href: "/media/category/behind-the-scenes", showHeader: true, showSidebar: true },
+  { label: "Community", href: "/community", showHeader: true, showSidebar: true },
+  { label: "Shop", href: "https://worldnew.love", showHeader: false, showSidebar: true },
+  { label: "Profile", href: "/dashboard/profile", showHeader: false, showSidebar: true },
+  { label: "Settings", href: "/dashboard/profile", showHeader: false, showSidebar: true },
 ];
 
-const sideLinks = [
-  { href: "/dashboard?tab=home", label: "Home", icon: RiHome4Line },
-  { href: "/media/category/movies", label: "Movies", icon: RiFilmLine },
-  { href: "/media/audio", label: "Music", icon: RiMusic2Line },
-  { href: "/media", label: "Videos", icon: RiVideoLine },
-  { href: "/media/category/mixtapes", label: "Mixtapes", icon: RiFilmLine },
-  { href: "/media/category/reels", label: "Reels", icon: RiFilmLine },
-  { href: "/media/category/behind-the-scenes", label: "Behind the Scenes", icon: RiBriefcaseLine },
-  { href: "/community", label: "Community", icon: RiTeamLine },
-  { href: "https://worldnew.love", label: "Shop", icon: RiShoppingBag3Line, external: true },
-  { href: "/dashboard/profile", label: "Profile", icon: RiUser2Line },
-];
+function menuIcon(label: string) {
+  if (label === "Home") return RiHome4Line;
+  if (label === "Music") return RiMusic2Line;
+  if (label === "Videos") return RiVideoLine;
+  if (label === "Community") return RiTeamLine;
+  if (label === "Shop") return RiShoppingBag3Line;
+  if (label === "Profile") return RiUser2Line;
+  if (label === "Settings") return RiSettings3Line;
+  if (label === "Behind the Scenes") return RiBriefcaseLine;
+  return RiFilmLine;
+}
 
 function getGroupSlugFromPath(pathname: string | null) {
   if (!pathname) return null;
@@ -73,6 +77,13 @@ export default function CommunityShell({
   const activeGroupSlug = getGroupSlugFromPath(pathname);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [menuLinks, setMenuLinks] = useState(defaultMenuLinks);
+
+  useEffect(() => {
+    fetch("/api/community/navigation").then((response) => response.ok ? response.json() : null).then((data: { links?: CommunityMenuLink[] } | null) => {
+      if (data?.links?.length) setMenuLinks(data.links);
+    }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (activeGroupSlug) {
@@ -99,8 +110,8 @@ export default function CommunityShell({
       </div>
 
       <nav className="space-y-2 px-5 py-5">
-        {sideLinks.map((item) => {
-          const Icon = item.icon;
+        {menuLinks.filter((item) => item.showSidebar).map((item) => {
+          const Icon = menuIcon(item.label);
           const active = isActive(pathname, item.href);
           const className = `flex items-center gap-4 rounded-2xl px-5 py-4 text-sm font-bold transition ${
             active
@@ -108,7 +119,7 @@ export default function CommunityShell({
               : "text-stone-700 hover:bg-white/70 hover:text-[#F839A9]"
           }`;
 
-          if (item.external) {
+          if (item.href.startsWith("https://")) {
             return (
               <a key={item.label} href={item.href} className={className} target="_blank" rel="noreferrer">
                 <Icon className="text-xl" />
@@ -214,7 +225,7 @@ export default function CommunityShell({
             World New
           </Link>
           <nav className="hidden flex-1 items-center justify-center gap-4 text-sm font-bold xl:gap-7 lg:flex">
-            {topLinks.map((link) => (
+            {menuLinks.filter((link) => link.showHeader).map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
